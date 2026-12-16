@@ -9,6 +9,8 @@ import { soDigitos, cpfValido, cpfCnpjValido, mascaraCpfCnpj, formatarCep, email
 import FormPagina from './FormPagina'
 import Autocomplete from './Autocomplete'
 import CamposPersonalizados from './CamposPersonalizados'
+import PastaDrive from './PastaDrive'
+import { sincronizarPasta } from '../../lib/sincronizarPasta'
 import { Secao, Grade, Texto, Area, Selecao, SimNao, Opcoes, Chips, Aviso } from './Campos'
 
 const VAZIO = {
@@ -18,7 +20,7 @@ const VAZIO = {
   cep: '', logradouro: '', numero: '', complemento: '', bairro: '', municipio: '', uf: '', pais: 'Brasil',
   email_principal: '', email_acesso_einpi: '', telefone: '',
   representante_nome: '', representante_cpf: '', representante_cargo: '', representante_email: '',
-  contratante_id: null, crm_id: '', drive_url: '', situacao: 'ativo', observacoes: '', lgpd_consentimento_em: '',
+  contratante_id: null, crm_id: '', situacao: 'ativo', observacoes: '', lgpd_consentimento_em: '',
 }
 
 function paraFormulario(registro) {
@@ -74,7 +76,6 @@ function validar(f) {
     if (f.representante_email.trim() && !emailValido(f.representante_email)) e.representante_email = 'E-mail inválido.'
   }
 
-  if (f.drive_url.trim() && !urlValida(f.drive_url)) e.drive_url = 'Informe um link válido (https://…).'
   return e
 }
 
@@ -115,7 +116,6 @@ function montarPayload(f, extras) {
     representante_email: pj ? nuloSeVazio(f.representante_email) : null,
     contratante_id: f.contratante_id || null,
     crm_id: nuloSeVazio(f.crm_id),
-    drive_url: nuloSeVazio(f.drive_url),
     situacao: f.situacao,
     observacoes: nuloSeVazio(f.observacoes),
     lgpd_consentimento_em: nuloSeVazio(f.lgpd_consentimento_em),
@@ -128,6 +128,7 @@ export default function FormTitular({ id }) {
   const router = useRouter()
   const [f, setF] = useState(VAZIO)
   const [extras, setExtras] = useState({})
+  const [drive, setDrive] = useState({ url: '', status: 'sem_pasta' })
   const [errosServidor, setErrosServidor] = useState({})
   const [tentou, setTentou] = useState(false)
   const [mensagemErro, setMensagemErro] = useState('')
@@ -163,6 +164,7 @@ export default function FormTitular({ id }) {
           elegivelManual.current = form.elegivel_desconto !== elegivelPadrao(form.enquadramento, form.hipossuficiente_pcd)
           setF(form)
           setExtras(registro.data.campos_extras || {})
+          setDrive({ url: registro.data.drive_url || '', status: registro.data.drive_pasta_status || 'sem_pasta' })
           setCodigo(registro.data.codigo_cliente)
           setVinculado((vinculos.count || 0) > 0)
         }
@@ -217,10 +219,10 @@ export default function FormTitular({ id }) {
     const consulta = editando
       ? supabase.from('titulares').update(payload).eq('id', id)
       : supabase.from('titulares').insert([payload])
-    const { error } = await consulta.select('id').single()
-    setSalvando(false)
+    const { data: salvo, error } = await consulta.select('id').single()
 
     if (error) {
+      setSalvando(false)
       if (error.code === '23505' && error.message.includes('cpf_cnpj')) {
         setErrosServidor({ cpf_cnpj: 'Já existe um titular cadastrado com este CPF/CNPJ.' })
       } else {
@@ -228,6 +230,8 @@ export default function FormTitular({ id }) {
       }
       return
     }
+    await sincronizarPasta('titular', salvo.id)
+    setSalvando(false)
     router.push('/titulares')
   }
 
@@ -342,11 +346,12 @@ export default function FormTitular({ id }) {
             onSelect={v => mudar('contratante_id', v)} placeholder="Buscar titular…" dica="Só se quem contrata não for o próprio titular." />
           <Selecao label="Situação" value={f.situacao} onChange={v => mudar('situacao', v)} opcoes={SITUACOES} />
           <Texto label="ID no CRM" value={f.crm_id} onChange={v => mudar('crm_id', v)} dica="Para sincronizar." />
-          <Texto label="Link da pasta no Drive" tipo="url" placeholder="https://" value={f.drive_url} onChange={v => mudar('drive_url', v)} erro={erros.drive_url} />
           <Texto label="Consentimento LGPD em" tipo="date" value={f.lgpd_consentimento_em} onChange={v => mudar('lgpd_consentimento_em', v)} dica="Data do consentimento para o tratamento dos dados." />
           <Area label="Observações" span={2} value={f.observacoes} onChange={v => mudar('observacoes', v)} />
         </Grade>
       </Secao>
+
+      {editando && !carregando && <PastaDrive tipo="titular" id={id} url={drive.url} status={drive.status} />}
 
       <CamposPersonalizados entidade="titular" valores={extras} onChange={setExtras} />
     </FormPagina>

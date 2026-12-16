@@ -58,7 +58,7 @@ export default function Processos() {
 
       const [procRes, perfRes, etapasRes] = await Promise.all([
         supabase.from('processos')
-          .select('*, etapas_processo(*), processo_titulares(principal, titulares(nome_razao_social)), processo_classes(classe_ncl, classe_principal), marcas(nome, tipo, logotipo_path)')
+          .select('*, etapas_processo(*), processo_titulares(principal, titulares(nome_razao_social)), processo_classes(classe_ncl, classe_principal), marcas(nome, logotipo_path)')
           .order('created_at', { ascending: false }),
         supabase.from('perfis').select('*'),
         supabase.from('etapas_processo').select('*').order('ordem', { ascending: true }),
@@ -144,7 +144,7 @@ export default function Processos() {
                     const prazoInfo = textoPrazo(p.prazo)
                     const etapaNome = p.etapas_processo?.nome || '—'
                     const etapaOrdem = p.etapas_processo?.ordem || 0
-                    const detalhes = [resumoClasses(p), rotulo(FORMAS_APRESENTACAO, p.marcas?.tipo || p.forma_apresentacao) !== '—' ? rotulo(FORMAS_APRESENTACAO, p.marcas?.tipo || p.forma_apresentacao) : ''].filter(Boolean).join(' · ')
+                    const detalhes = [resumoClasses(p), rotulo(FORMAS_APRESENTACAO, p.forma_apresentacao) !== '—' ? rotulo(FORMAS_APRESENTACAO, p.forma_apresentacao) : ''].filter(Boolean).join(' · ')
                     return (
                       <tr key={p.id} style={{ borderTop: `1px solid ${cor.borda}` }}>
                         <td style={estilo.td}>

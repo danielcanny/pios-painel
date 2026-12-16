@@ -7,7 +7,6 @@ import Layout from '../components/Layout'
 import PageHeader, { Conteudo } from '../components/PageHeader'
 import LogoMarca from '../components/LogoMarca'
 import { cor, fonte, estilo } from '../../lib/tema'
-import { FORMAS_APRESENTACAO, rotulo } from '../../lib/campos'
 import { urlsDosLogotipos, removerLogotipo } from '../../lib/logotipos'
 
 const normalizar = (t) => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -85,7 +84,6 @@ export default function Marcas() {
                 <thead>
                   <tr style={{ background: cor.fundo, borderBottom: `1px solid ${cor.borda}` }}>
                     <th style={estilo.th}>Marca</th>
-                    <th style={estilo.th}>Tipo</th>
                     <th style={estilo.th}>Titular</th>
                     <th style={estilo.th}>Processos</th>
                     <th style={estilo.th}></th>
@@ -100,7 +98,6 @@ export default function Marcas() {
                           <span style={{ fontWeight: '600', color: cor.primarioLink }}>{m.nome}</span>
                         </button>
                       </td>
-                      <td style={{ ...estilo.td, color: cor.textoSec }}>{rotulo(FORMAS_APRESENTACAO, m.tipo)}</td>
                       <td style={estilo.td}>
                         <div>{m.titulares?.nome_razao_social || '—'}</div>
                         <div style={{ fontFamily: fonte.mono, fontSize: '12px', color: cor.textoSec }}>{m.titulares?.codigo_cliente}</div>

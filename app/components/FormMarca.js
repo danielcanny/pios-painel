@@ -5,23 +5,24 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '../../lib/supabase'
 import { cor, fonte, estilo } from '../../lib/tema'
-import { FORMAS_APRESENTACAO } from '../../lib/campos'
+import { FORMAS_APRESENTACAO, rotulo } from '../../lib/campos'
 import { mascaraCpfCnpj, nuloSeVazio } from '../../lib/validadores'
 import { validarLogotipo, enviarLogotipo, removerLogotipo, urlsDosLogotipos } from '../../lib/logotipos'
 import FormPagina from './FormPagina'
 import Autocomplete from './Autocomplete'
 import LogoMarca from './LogoMarca'
 import StatusBadge from './StatusBadge'
-import { Secao, Grade, Texto, Area, Selecao, Aviso } from './Campos'
+import PastaDrive from './PastaDrive'
+import { sincronizarPasta } from '../../lib/sincronizarPasta'
+import { Secao, Grade, Texto, Area, Aviso } from './Campos'
 
-const VAZIO = { titular_id: null, nome: '', tipo: 'nominativa', observacoes: '' }
+const VAZIO = { titular_id: null, nome: '', observacoes: '' }
 
 function validar(f, arquivo) {
   const e = {}
   if (!f.titular_id) e.titular_id = 'Escolha o titular.'
   if (!f.nome.trim()) e.nome = 'Informe o nome da marca.'
   else if (f.nome.trim().length > 200) e.nome = 'No máximo 200 caracteres.'
-  if (!f.tipo) e.tipo = 'Escolha o tipo.'
   const erroLogo = validarLogotipo(arquivo)
   if (erroLogo) e.logotipo = erroLogo
   return e
@@ -34,6 +35,7 @@ export default function FormMarca({ id }) {
   const [f, setF] = useState(VAZIO)
   const [titulares, setTitulares] = useState([])
   const [processos, setProcessos] = useState([])
+  const [drive, setDrive] = useState({ url: '', status: 'sem_pasta' })
   const [logoPath, setLogoPath] = useState(null)       // logotipo já gravado
   const [logoUrl, setLogoUrl] = useState('')            // link temporário dele
   const [arquivo, setArquivo] = useState(null)          // arquivo novo escolhido
@@ -54,7 +56,7 @@ export default function FormMarca({ id }) {
       const [tRes, mRes, pRes] = await Promise.all([
         supabase.from('titulares').select('id, nome_razao_social, cpf_cnpj, codigo_cliente').order('nome_razao_social'),
         editando ? supabase.from('marcas').select('*').eq('id', id).maybeSingle() : Promise.resolve({ data: null }),
-        editando ? supabase.from('processos').select('id, numero_processo, status, etapas_processo(nome), processo_classes(classe_ncl)').eq('marca_id', id).order('created_at') : Promise.resolve({ data: [] }),
+        editando ? supabase.from('processos').select('id, numero_processo, status, forma_apresentacao, etapas_processo(nome), processo_classes(classe_ncl)').eq('marca_id', id).order('created_at') : Promise.resolve({ data: [] }),
       ])
       if (!ativo) return
       setTitulares(tRes.data || [])
@@ -64,8 +66,9 @@ export default function FormMarca({ id }) {
         const m = mRes.data
         if (!m) setNaoEncontrado(true)
         else {
-          setF({ titular_id: m.titular_id, nome: m.nome, tipo: m.tipo, observacoes: m.observacoes || '' })
+          setF({ titular_id: m.titular_id, nome: m.nome, observacoes: m.observacoes || '' })
           setLogoPath(m.logotipo_path)
+          setDrive({ url: m.drive_url || '', status: m.drive_pasta_status || 'sem_pasta' })
           if (m.logotipo_path) {
             const urls = await urlsDosLogotipos([m.logotipo_path])
             if (ativo) setLogoUrl(urls[m.logotipo_path] || '')
@@ -100,7 +103,7 @@ export default function FormMarca({ id }) {
     if (Object.keys(validar(f, arquivo)).length > 0) return
 
     setSalvando(true)
-    const payload = { titular_id: f.titular_id, nome: f.nome.trim(), tipo: f.tipo, observacoes: nuloSeVazio(f.observacoes) }
+    const payload = { titular_id: f.titular_id, nome: f.nome.trim(), observacoes: nuloSeVazio(f.observacoes) }
     let marcaId = id
     let avisoLogo = ''
 
@@ -128,6 +131,7 @@ export default function FormMarca({ id }) {
       avisoLogo = 'A marca foi salva, mas o logotipo não foi enviado (' + e.message + '). Abra a marca para tentar de novo.'
     }
 
+    await sincronizarPasta('marca', marcaId)
     setSalvando(false)
     if (avisoLogo) {
       alert(avisoLogo)
@@ -169,8 +173,7 @@ export default function FormMarca({ id }) {
         <Grade>
           <Autocomplete label="Titular" obrigatorio span={2} opcoes={opcoesTitulares} valor={f.titular_id} placeholder="Buscar titular…"
             onSelect={v => mudar('titular_id', v)} erro={erros.titular_id} />
-          <Texto label="Nome da marca" obrigatorio value={f.nome} onChange={v => mudar('nome', v)} erro={erros.nome} dica="Elemento nominativo, como será depositado no INPI." />
-          <Selecao label="Tipo" obrigatorio value={f.tipo} onChange={v => mudar('tipo', v)} opcoes={FORMAS_APRESENTACAO} erro={erros.tipo} />
+          <Texto label="Nome da marca" obrigatorio span={2} value={f.nome} onChange={v => mudar('nome', v)} erro={erros.nome} dica="Elemento nominativo. O tipo (nominativa, mista, figurativa ou tridimensional) é definido em cada processo." />
           <Area label="Observações" span={2} value={f.observacoes} onChange={v => mudar('observacoes', v)} />
         </Grade>
       </Secao>
@@ -198,6 +201,8 @@ export default function FormMarca({ id }) {
         </div>
       </Secao>
 
+      {editando && <PastaDrive tipo="marca" id={id} url={drive.url} status={drive.status} />}
+
       {editando && (
         <Secao titulo="Processos desta marca" descricao="Cada classe é um processo. O número do INPI só existe depois do protocolo.">
           {processos.length === 0 ? (
@@ -208,6 +213,7 @@ export default function FormMarca({ id }) {
                 <thead>
                   <tr style={{ background: cor.fundo, borderBottom: `1px solid ${cor.borda}` }}>
                     <th style={estilo.th}>Classe</th>
+                    <th style={estilo.th}>Tipo</th>
                     <th style={estilo.th}>Nº do processo</th>
                     <th style={estilo.th}>Etapa</th>
                     <th style={estilo.th}>Status</th>
@@ -221,6 +227,7 @@ export default function FormMarca({ id }) {
                           {p.processo_classes?.[0]?.classe_ncl ? `Classe ${p.processo_classes[0].classe_ncl}` : 'Sem classe'}
                         </Link>
                       </td>
+                      <td style={{ ...estilo.td, color: cor.textoSec }}>{rotulo(FORMAS_APRESENTACAO, p.forma_apresentacao)}</td>
                       <td style={{ ...estilo.td, fontFamily: fonte.mono, fontSize: '12px', color: p.numero_processo ? cor.texto : cor.textoSec }}>{p.numero_processo || 'A protocolar'}</td>
                       <td style={{ ...estilo.td, color: cor.textoSec }}>{p.etapas_processo?.nome || '—'}</td>
                       <td style={estilo.td}><StatusBadge status={p.status || 'Em andamento'} /></td>

@@ -11,15 +11,17 @@ import { mascaraCpfCnpj, urlValida, nuloSeVazio, numeroProcessoValido } from '..
 import FormPagina from './FormPagina'
 import Autocomplete from './Autocomplete'
 import LogoMarca from './LogoMarca'
+import PastaDrive from './PastaDrive'
+import { sincronizarPasta } from '../../lib/sincronizarPasta'
 import CamposPersonalizados from './CamposPersonalizados'
 import { Secao, Grade, Campo, Texto, Area, Selecao, SimNao, Chips, Aviso } from './Campos'
 
 const VAZIO = {
   numero_processo: '', grupo_familia: '', processo_origem_id: null, responsavel_id: '',
-  marca_id: null, natureza: '',
+  marca_id: null, natureza: '', forma_apresentacao: '',
   viabilidade_data: '', viabilidade_risco: '', viabilidade_parecer_url: '',
   status: 'Em andamento', prazo: '',
-  drive_url: '', crm_id: '', etiquetas: [], observacoes: '',
+  crm_id: '', etiquetas: [], observacoes: '',
 }
 
 const novoTitular = (principal) => ({
@@ -45,8 +47,9 @@ function validar(f, titulares, classes) {
 
   if (!f.marca_id) e.marca_id = 'Escolha a marca. Se ela ainda não existe, cadastre-a primeiro em Marcas.'
   if (!f.natureza) e.natureza = 'Escolha a natureza.'
+  if (!f.forma_apresentacao) e.forma_apresentacao = 'Escolha a forma de apresentação.'
   if (f.numero_processo && !numeroProcessoValido(f.numero_processo)) e.numero_processo = 'O número do processo tem 9 dígitos.'
-  for (const campo of ['viabilidade_parecer_url', 'drive_url']) {
+  for (const campo of ['viabilidade_parecer_url']) {
     if (f[campo].trim() && !urlValida(f[campo])) e[campo] = 'Informe um link válido (https://…).'
   }
 
@@ -116,6 +119,7 @@ export default function FormProcesso({ id }) {
   const [etapas, setEtapas] = useState([])
   const [outrosProcessos, setOutrosProcessos] = useState([])
   const [marcas, setMarcas] = useState([])
+  const [drive, setDrive] = useState({ url: '', status: 'sem_pasta' })
   const [logos, setLogos] = useState({})
 
   useEffect(() => {
@@ -132,7 +136,7 @@ export default function FormProcesso({ id }) {
         editando ? supabase.from('processos').select('*').eq('id', id).maybeSingle() : Promise.resolve({ data: null }),
         editando ? supabase.from('processo_titulares').select('*').eq('processo_id', id) : Promise.resolve({ data: [] }),
         editando ? supabase.from('processo_classes').select('*').eq('processo_id', id).order('classe_ncl') : Promise.resolve({ data: [] }),
-        supabase.from('marcas').select('id, nome, tipo, titular_id, logotipo_path, titulares(nome_razao_social, codigo_cliente)').order('nome'),
+        supabase.from('marcas').select('id, nome, titular_id, logotipo_path, titulares(nome_razao_social, codigo_cliente)').order('nome'),
       ])
       if (!ativo) return
 
@@ -149,6 +153,7 @@ export default function FormProcesso({ id }) {
         } else {
           setF(paraFormulario(regRes.data))
           setExtras(regRes.data.campos_extras || {})
+          setDrive({ url: regRes.data.drive_url || '', status: regRes.data.drive_pasta_status || 'sem_pasta' })
           const linhasT = (vincRes.data || []).map(t => ({
             chave: novaChave(), titular_id: t.titular_id, principal: t.principal, participacao_pct: t.participacao_pct ?? '',
             declaracao_atividade: t.declaracao_atividade, declaracao_atividade_data: t.declaracao_atividade_data || '',
@@ -210,12 +215,12 @@ export default function FormProcesso({ id }) {
       processo_origem_id: f.processo_origem_id || null,
       responsavel_id: f.responsavel_id || null,
       natureza: f.natureza,
+      forma_apresentacao: f.forma_apresentacao,
       viabilidade_data: nuloSeVazio(f.viabilidade_data),
       viabilidade_risco: nuloSeVazio(f.viabilidade_risco),
       viabilidade_parecer_url: nuloSeVazio(f.viabilidade_parecer_url),
       status: f.status,
       prazo: nuloSeVazio(f.prazo),
-      drive_url: nuloSeVazio(f.drive_url),
       crm_id: nuloSeVazio(f.crm_id),
       etiquetas: f.etiquetas,
       observacoes: nuloSeVazio(f.observacoes),
@@ -242,11 +247,13 @@ export default function FormProcesso({ id }) {
       }
     }
 
+    let processoId = id
     if (!editando) {
       const etapaInicial = etapas.find(et => et.ordem === 1)
       const { data: criado, error } = await supabase.from('processos')
         .insert([{ ...payload, etapa_id: etapaInicial ? etapaInicial.id : null }]).select('id').single()
       if (error) return falha(error)
+      processoId = criado.id
 
       const rT = await supabase.from('processo_titulares').insert(linhasTitulares(criado.id))
       const rC = rT.error ? null : await supabase.from('processo_classes').insert(linhasClasses(criado.id))
@@ -274,13 +281,14 @@ export default function FormProcesso({ id }) {
       if (rC.error) return falha(rC.error)
     }
 
+    await sincronizarPasta('processo', processoId)
     setSalvando(false)
     router.push('/processos')
   }
 
   const opcoesTitulares = catalogoTitulares.map(t => ({ id: t.id, titulo: t.nome_razao_social, sub: `${t.codigo_cliente}${t.cpf_cnpj ? ' · ' + mascaraCpfCnpj(t.cpf_cnpj) : ''}` }))
   const opcoesProcessos = outrosProcessos.map(p => ({ id: p.id, titulo: p.marcas?.nome || 'Sem marca', sub: p.numero_processo || 'Sem número' }))
-  const opcoesMarcas = marcas.map(m => ({ id: m.id, titulo: m.nome, sub: `${rotulo(FORMAS_APRESENTACAO, m.tipo)} · ${m.titulares?.nome_razao_social || ''}` }))
+  const opcoesMarcas = marcas.map(m => ({ id: m.id, titulo: m.nome, sub: m.titulares?.nome_razao_social || '' }))
   const marcaEscolhida = marcas.find(m => m.id === f.marca_id)
   const opcoesPerfis = perfis.map(p => ({ value: p.id, label: p.nome || p.email }))
   const escolhidos = titulares.map(t => catalogoTitulares.find(c => c.id === t.titular_id)).filter(Boolean)
@@ -328,7 +336,7 @@ export default function FormProcesso({ id }) {
         </Grade>
       </Secao>
 
-      <Secao titulo="Marca" descricao="O nome, o tipo e o logotipo vêm do cadastro da marca.">
+      <Secao titulo="Marca" descricao="O nome e o logotipo vêm do cadastro da marca. O tipo é definido aqui, em cada processo.">
         <Grade>
           <Autocomplete label="Marca" obrigatorio span={2} opcoes={opcoesMarcas} valor={f.marca_id} placeholder="Buscar marca…"
             onSelect={escolherMarca} erro={erros.marca_id}
@@ -338,11 +346,12 @@ export default function FormProcesso({ id }) {
               <LogoMarca url={logos[marcaEscolhida.logotipo_path]} nome={marcaEscolhida.nome} tamanho={56} />
               <div>
                 <div style={{ fontWeight: '600', color: cor.texto }}>{marcaEscolhida.nome}</div>
-                <div style={{ fontSize: '13px', color: cor.textoSec }}>{rotulo(FORMAS_APRESENTACAO, marcaEscolhida.tipo)} · {marcaEscolhida.titulares?.nome_razao_social} ({marcaEscolhida.titulares?.codigo_cliente})</div>
+                <div style={{ fontSize: '13px', color: cor.textoSec }}>{marcaEscolhida.titulares?.nome_razao_social} ({marcaEscolhida.titulares?.codigo_cliente})</div>
               </div>
             </div>
           )}
           <Selecao label="Natureza" obrigatorio value={f.natureza} onChange={v => mudar('natureza', v)} opcoes={NATUREZAS} erro={erros.natureza} />
+          <Selecao label="Forma de apresentação" obrigatorio value={f.forma_apresentacao} onChange={v => mudar('forma_apresentacao', v)} opcoes={FORMAS_APRESENTACAO} erro={erros.forma_apresentacao} dica="Nominativa, mista, figurativa ou tridimensional. A mesma marca pode ter processos de tipos diferentes." />
           <Texto label="Viabilidade: data" tipo="date" value={f.viabilidade_data} onChange={v => mudar('viabilidade_data', v)} />
           <Selecao label="Viabilidade: risco" value={f.viabilidade_risco} onChange={v => mudar('viabilidade_risco', v)} opcoes={RISCOS} />
           <Texto label="Viabilidade: link do parecer" tipo="url" placeholder="https://" value={f.viabilidade_parecer_url}
@@ -404,12 +413,13 @@ export default function FormProcesso({ id }) {
 
       <Secao titulo="Operação">
         <Grade>
-          <Texto label="Link da pasta no Drive" tipo="url" placeholder="https://" value={f.drive_url} onChange={v => mudar('drive_url', v)} erro={erros.drive_url} />
           <Texto label="ID no CRM" value={f.crm_id} onChange={v => mudar('crm_id', v)} />
           <Chips label="Etiquetas" span={2} valores={f.etiquetas} onChange={v => mudar('etiquetas', v)} placeholder="Digite e pressione Enter" />
           <Area label="Observações" span={2} value={f.observacoes} onChange={v => mudar('observacoes', v)} />
         </Grade>
       </Secao>
+
+      {editando && <PastaDrive tipo="processo" id={id} url={drive.url} status={drive.status} />}
 
       <CamposPersonalizados entidade="processo" valores={extras} onChange={setExtras} />
     </FormPagina>
