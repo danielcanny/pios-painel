@@ -6,9 +6,11 @@ import Layout from '../components/Layout'
 import PageHeader, { Conteudo } from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import Avatar from '../components/Avatar'
+import LogoMarca from '../components/LogoMarca'
 import { cor, fonte, estilo, STATUS_PROCESSO, STATUS_PADRAO } from '../../lib/tema'
 import { textoPrazo } from '../../lib/prazo'
 import { FORMAS_APRESENTACAO, rotulo } from '../../lib/campos'
+import { urlsDosLogotipos } from '../../lib/logotipos'
 
 const normalizar = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
@@ -42,6 +44,7 @@ function resumoClasses(p) {
 export default function Processos() {
   const [processos, setProcessos] = useState([])
   const [etapas, setEtapas] = useState([])
+  const [logos, setLogos] = useState({})
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [busca, setBusca] = useState('')
@@ -55,7 +58,7 @@ export default function Processos() {
 
       const [procRes, perfRes, etapasRes] = await Promise.all([
         supabase.from('processos')
-          .select('*, etapas_processo(*), processo_titulares(principal, titulares(nome_razao_social)), processo_classes(classe_ncl, classe_principal)')
+          .select('*, etapas_processo(*), processo_titulares(principal, titulares(nome_razao_social)), processo_classes(classe_ncl, classe_principal), marcas(nome, tipo, logotipo_path)')
           .order('created_at', { ascending: false }),
         supabase.from('perfis').select('*'),
         supabase.from('etapas_processo').select('*').order('ordem', { ascending: true }),
@@ -68,6 +71,8 @@ export default function Processos() {
       setProcessos((procRes.data || []).map(p => ({ ...p, perfis: perfisPorId[p.responsavel_id] || null })))
       setEtapas(etapasRes.data || [])
       setCarregando(false)
+      const urls = await urlsDosLogotipos((procRes.data || []).map(p => p.marcas?.logotipo_path))
+      if (ativo) setLogos(urls)
     }
     carregar()
     return () => { ativo = false }
@@ -86,7 +91,7 @@ export default function Processos() {
   const termo = normalizar(busca)
   const processosFiltrados = processos.filter(p => {
     if (!termo) return true
-    return normalizar(`${p.marca || ''} ${p.numero_processo || ''} ${resumoTitulares(p)}`).includes(termo)
+    return normalizar(`${p.marcas?.nome || p.marca || ''} ${p.numero_processo || ''} ${resumoTitulares(p)}`).includes(termo)
   })
 
   const totalEtapas = etapas.length || 7
@@ -139,14 +144,19 @@ export default function Processos() {
                     const prazoInfo = textoPrazo(p.prazo)
                     const etapaNome = p.etapas_processo?.nome || '—'
                     const etapaOrdem = p.etapas_processo?.ordem || 0
-                    const detalhes = [resumoClasses(p), rotulo(FORMAS_APRESENTACAO, p.forma_apresentacao) !== '—' ? rotulo(FORMAS_APRESENTACAO, p.forma_apresentacao) : ''].filter(Boolean).join(' · ')
+                    const detalhes = [resumoClasses(p), rotulo(FORMAS_APRESENTACAO, p.marcas?.tipo || p.forma_apresentacao) !== '—' ? rotulo(FORMAS_APRESENTACAO, p.marcas?.tipo || p.forma_apresentacao) : ''].filter(Boolean).join(' · ')
                     return (
                       <tr key={p.id} style={{ borderTop: `1px solid ${cor.borda}` }}>
                         <td style={estilo.td}>
                           <button onClick={() => router.push(`/processos/${p.id}/editar`)}
                             style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
-                            <div style={{ fontWeight: '600', color: cor.primarioLink }}>{p.marca}</div>
-                            <div style={{ fontSize: '12px', color: cor.textoSec }}>{resumoTitulares(p)}</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <LogoMarca url={logos[p.marcas?.logotipo_path]} nome={p.marcas?.nome || p.marca} tamanho={36} />
+                              <div>
+                                <div style={{ fontWeight: '600', color: cor.primarioLink }}>{p.marcas?.nome || p.marca}</div>
+                                <div style={{ fontSize: '12px', color: cor.textoSec }}>{resumoTitulares(p)}</div>
+                              </div>
+                            </div>
                           </button>
                         </td>
                         <td style={{ ...estilo.td, color: cor.texto }}>

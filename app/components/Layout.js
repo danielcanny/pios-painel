@@ -8,6 +8,7 @@ import { cor, fonte } from '../../lib/tema'
 const itens = [
   { section: 'Operação', label: 'Painel', href: '/dashboard', svg: 'M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z' },
   { section: 'Operação', label: 'Titulares', href: '/titulares', svg: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+  { section: 'Operação', label: 'Marcas', href: '/marcas', svg: 'M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z' },
   { section: 'Operação', label: 'Processos', href: '/processos', svg: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
   { section: 'Operação', label: 'Kanban', href: '/kanban', svg: 'M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2' },
   { section: 'Gestão', label: 'Relatórios', href: '/relatorios', svg: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
@@ -50,9 +51,15 @@ export default function Layout({ children, titulo, botaoAcao }) {
     if (t.length < 2) return
     let ativo = true
     const espera = setTimeout(async () => {
-      const { data } = await supabase.from('processos').select('id, marca, numero_processo')
-        .or(`marca.ilike.%${t}%,numero_processo.ilike.%${t}%`).limit(6)
-      if (ativo) setResultados(data || [])
+      const [mRes, pRes] = await Promise.all([
+        supabase.from('marcas').select('id, nome').ilike('nome', `%${t}%`).limit(4),
+        supabase.from('processos').select('id, numero_processo, marcas(nome)').ilike('numero_processo', `%${t}%`).limit(4),
+      ])
+      const lista = [
+        ...(mRes.data || []).map(m => ({ chave: 'm' + m.id, href: `/marcas/${m.id}`, titulo: m.nome, sub: 'Marca' })),
+        ...(pRes.data || []).map(p => ({ chave: 'p' + p.id, href: `/processos/${p.id}/editar`, titulo: p.marcas?.nome || 'Processo', sub: p.numero_processo })),
+      ]
+      if (ativo) setResultados(lista)
     }, 250)
     return () => { ativo = false; clearTimeout(espera) }
   }, [termo])
@@ -185,11 +192,11 @@ export default function Layout({ children, titulo, botaoAcao }) {
             <div style={{ padding: '8px' }}>
               {processosBusca.length > 0 && (
                 <>
-                  <p style={{ padding: '4px 12px', fontSize: '11px', fontWeight: '500', color: cor.textoSec, margin: 0 }}>Processos</p>
+                  <p style={{ padding: '4px 12px', fontSize: '11px', fontWeight: '500', color: cor.textoSec, margin: 0 }}>Marcas e processos</p>
                   {processosBusca.map(p => (
-                    <button key={p.id} onClick={() => { router.push(`/processos/${p.id}/editar`); setBusca(false) }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', width: '100%', padding: '8px 12px', background: 'none', border: 'none', borderRadius: '8px', fontSize: '14px', color: cor.texto, cursor: 'pointer', fontFamily: 'inherit' }}>
-                      <span style={{ fontWeight: '500' }}>{p.marca}</span>
-                      <span style={{ fontFamily: fonte.mono, fontSize: '12px', color: cor.textoSec }}>{p.numero_processo}</span>
+                    <button key={p.chave} onClick={() => { router.push(p.href); setBusca(false) }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', width: '100%', padding: '8px 12px', background: 'none', border: 'none', borderRadius: '8px', fontSize: '14px', color: cor.texto, cursor: 'pointer', fontFamily: 'inherit' }}>
+                      <span style={{ fontWeight: '500' }}>{p.titulo}</span>
+                      <span style={{ fontFamily: fonte.mono, fontSize: '12px', color: cor.textoSec }}>{p.sub}</span>
                     </button>
                   ))}
                   <p style={{ padding: '8px 12px 4px', fontSize: '11px', fontWeight: '500', color: cor.textoSec, margin: 0 }}>Páginas</p>

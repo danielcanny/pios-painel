@@ -1,19 +1,22 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { supabase } from '../../lib/supabase'
 import { cor, fonte, estilo } from '../../lib/tema'
-import { NATUREZAS, FORMAS_APRESENTACAO, RISCOS, TIPOS_ESPECIFICACAO, STATUS_OPCOES, nomeCurto, nomePasta, novaChave } from '../../lib/campos'
+import { NATUREZAS, FORMAS_APRESENTACAO, RISCOS, TIPOS_ESPECIFICACAO, STATUS_OPCOES, rotulo, novaChave } from '../../lib/campos'
+import { urlsDosLogotipos } from '../../lib/logotipos'
 import { mascaraCpfCnpj, urlValida, nuloSeVazio, numeroProcessoValido } from '../../lib/validadores'
 import FormPagina from './FormPagina'
 import Autocomplete from './Autocomplete'
+import LogoMarca from './LogoMarca'
 import CamposPersonalizados from './CamposPersonalizados'
 import { Secao, Grade, Campo, Texto, Area, Selecao, SimNao, Chips, Aviso } from './Campos'
 
 const VAZIO = {
   numero_processo: '', grupo_familia: '', processo_origem_id: null, responsavel_id: '',
-  natureza: '', forma_apresentacao: '', marca: '', nome_curto: '', arquivo_marca_url: '',
+  marca_id: null, natureza: '',
   viabilidade_data: '', viabilidade_risco: '', viabilidade_parecer_url: '',
   status: 'Em andamento', prazo: '',
   drive_url: '', crm_id: '', etiquetas: [], observacoes: '',
@@ -40,14 +43,10 @@ function validar(f, titulares, classes) {
   const listaTitulares = []
   const listaClasses = []
 
-  if (!f.marca.trim()) e.marca = 'Informe o elemento nominativo.'
-  if (!f.nome_curto.trim()) e.nome_curto = 'Informe o nome curto.'
-  else if (!/^[A-Z0-9-]+$/.test(f.nome_curto)) e.nome_curto = 'Use só letras maiúsculas sem acento, números e hífen.'
+  if (!f.marca_id) e.marca_id = 'Escolha a marca. Se ela ainda não existe, cadastre-a primeiro em Marcas.'
   if (!f.natureza) e.natureza = 'Escolha a natureza.'
-  if (!f.forma_apresentacao) e.forma_apresentacao = 'Escolha a forma de apresentação.'
-  if (['figurativa', 'mista'].includes(f.forma_apresentacao) && !f.arquivo_marca_url.trim()) e.arquivo_marca_url = 'Obrigatório para marca figurativa ou mista.'
   if (f.numero_processo && !numeroProcessoValido(f.numero_processo)) e.numero_processo = 'O número do processo tem 9 dígitos.'
-  for (const campo of ['arquivo_marca_url', 'viabilidade_parecer_url', 'drive_url']) {
+  for (const campo of ['viabilidade_parecer_url', 'drive_url']) {
     if (f[campo].trim() && !urlValida(f[campo])) e[campo] = 'Informe um link válido (https://…).'
   }
 
@@ -62,7 +61,6 @@ function validar(f, titulares, classes) {
   }
   if (titulares.length > 0 && titulares.filter(t => t.principal).length !== 1) listaTitulares.push('Defina um, e apenas um, titular principal.')
 
-  if (classes.length === 0) listaClasses.push('Inclua pelo menos uma classe.')
   const ncls = new Set()
   for (const c of classes) {
     const n = Number(c.classe_ncl)
@@ -71,7 +69,6 @@ function validar(f, titulares, classes) {
     ncls.add(n)
     if (!c.especificacao.trim()) e[`c:${c.chave}:esp`] = 'Informe a especificação.'
   }
-  if (classes.length > 0 && classes.filter(c => c.classe_principal).length !== 1) listaClasses.push('Defina uma, e apenas uma, classe principal.')
 
   return { e, listaTitulares, listaClasses }
 }
@@ -118,7 +115,8 @@ export default function FormProcesso({ id }) {
   const [perfis, setPerfis] = useState([])
   const [etapas, setEtapas] = useState([])
   const [outrosProcessos, setOutrosProcessos] = useState([])
-  const curtoManual = useRef(false)
+  const [marcas, setMarcas] = useState([])
+  const [logos, setLogos] = useState({})
 
   useEffect(() => {
     let ativo = true
@@ -126,14 +124,15 @@ export default function FormProcesso({ id }) {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) { router.push('/login'); return }
 
-      const [tRes, pRes, eRes, procRes, regRes, vincRes, clRes] = await Promise.all([
+      const [tRes, pRes, eRes, procRes, regRes, vincRes, clRes, mcRes] = await Promise.all([
         supabase.from('titulares').select('id, nome_razao_social, cpf_cnpj, codigo_cliente, elegivel_desconto').order('nome_razao_social'),
         supabase.from('perfis').select('id, nome, email'),
         supabase.from('etapas_processo').select('*').order('ordem'),
-        supabase.from('processos').select('id, marca, numero_processo').order('created_at', { ascending: false }),
+        supabase.from('processos').select('id, numero_processo, marcas(nome)').order('created_at', { ascending: false }),
         editando ? supabase.from('processos').select('*').eq('id', id).maybeSingle() : Promise.resolve({ data: null }),
         editando ? supabase.from('processo_titulares').select('*').eq('processo_id', id) : Promise.resolve({ data: [] }),
         editando ? supabase.from('processo_classes').select('*').eq('processo_id', id).order('classe_ncl') : Promise.resolve({ data: [] }),
+        supabase.from('marcas').select('id, nome, tipo, titular_id, logotipo_path, titulares(nome_razao_social, codigo_cliente)').order('nome'),
       ])
       if (!ativo) return
 
@@ -141,12 +140,13 @@ export default function FormProcesso({ id }) {
       setPerfis(pRes.data || [])
       setEtapas(eRes.data || [])
       setOutrosProcessos((procRes.data || []).filter(p => p.id !== id))
+      setMarcas(mcRes.data || [])
+      urlsDosLogotipos((mcRes.data || []).map(m => m.logotipo_path)).then(u => { if (ativo) setLogos(u) })
 
       if (editando) {
         if (!regRes.data) {
           setNaoEncontrado(true)
         } else {
-          curtoManual.current = true
           setF(paraFormulario(regRes.data))
           setExtras(regRes.data.campos_extras || {})
           const linhasT = (vincRes.data || []).map(t => ({
@@ -158,7 +158,14 @@ export default function FormProcesso({ id }) {
             chave: novaChave(), classe_ncl: c.classe_ncl, tipo_especificacao: c.tipo_especificacao, especificacao: c.especificacao, classe_principal: c.classe_principal,
           }))
           if (linhasT.length) setTitulares(linhasT)
-          if (linhasC.length) setClasses(linhasC)
+          if (linhasC.length) setClasses([linhasC[0]])
+        }
+      } else {
+        const marcaDaUrl = new URLSearchParams(window.location.search).get('marca')
+        const marcaEscolhida = (mcRes.data || []).find(m => m.id === marcaDaUrl)
+        if (marcaEscolhida) {
+          setF(prev => ({ ...prev, marca_id: marcaEscolhida.id }))
+          setTitulares([{ ...novoTitular(true), titular_id: marcaEscolhida.titular_id }])
         }
       }
       setCarregando(false)
@@ -168,12 +175,15 @@ export default function FormProcesso({ id }) {
   }, [id, editando, router])
 
   function mudar(campo, valor) {
-    setF(prev => {
-      const novo = { ...prev, [campo]: valor }
-      if (campo === 'marca' && !curtoManual.current) novo.nome_curto = nomeCurto(valor)
-      return novo
-    })
+    setF(prev => ({ ...prev, [campo]: valor }))
     setErrosServidor(e => { const { [campo]: _removido, ...resto } = e; return resto })
+  }
+
+  // Ao escolher a marca, o titular da marca entra como titular principal se a lista ainda estiver vazia.
+  function escolherMarca(marcaId) {
+    mudar('marca_id', marcaId)
+    const m = marcas.find(x => x.id === marcaId)
+    if (m && !editando && titulares.length === 1 && !titulares[0].titular_id) atualizarTitular(titulares[0].chave, { titular_id: m.titular_id })
   }
 
   const atualizarTitular = (chave, patch) => setTitulares(ts => ts.map(t => t.chave === chave ? { ...t, ...patch } : t))
@@ -185,12 +195,6 @@ export default function FormProcesso({ id }) {
   })
 
   const atualizarClasse = (chave, patch) => setClasses(cs => cs.map(c => c.chave === chave ? { ...c, ...patch } : c))
-  const definirClassePrincipal = (chave) => setClasses(cs => cs.map(c => ({ ...c, classe_principal: c.chave === chave })))
-  const removerClasse = (chave) => setClasses(cs => {
-    const resto = cs.filter(c => c.chave !== chave)
-    if (resto.length > 0 && !resto.some(c => c.classe_principal)) resto[0] = { ...resto[0], classe_principal: true }
-    return resto
-  })
 
   async function salvar() {
     setTentou(true)
@@ -199,17 +203,13 @@ export default function FormProcesso({ id }) {
     if (Object.keys(e).length > 0 || listaTitulares.length > 0 || listaClasses.length > 0) return
 
     setSalvando(true)
-    const classePrincipal = classes.find(c => c.classe_principal)
     const payload = {
+      marca_id: f.marca_id,
       numero_processo: f.numero_processo || null,
       grupo_familia: nuloSeVazio(f.grupo_familia),
       processo_origem_id: f.processo_origem_id || null,
       responsavel_id: f.responsavel_id || null,
       natureza: f.natureza,
-      forma_apresentacao: f.forma_apresentacao,
-      marca: f.marca.trim(),
-      nome_curto: f.nome_curto.trim(),
-      arquivo_marca_url: nuloSeVazio(f.arquivo_marca_url),
       viabilidade_data: nuloSeVazio(f.viabilidade_data),
       viabilidade_risco: nuloSeVazio(f.viabilidade_risco),
       viabilidade_parecer_url: nuloSeVazio(f.viabilidade_parecer_url),
@@ -219,7 +219,6 @@ export default function FormProcesso({ id }) {
       crm_id: nuloSeVazio(f.crm_id),
       etiquetas: f.etiquetas,
       observacoes: nuloSeVazio(f.observacoes),
-      nome_pasta: nomePasta({ numero: f.numero_processo, nomeCurtoMarca: f.nome_curto.trim(), classePrincipal: Number(classePrincipal.classe_ncl) }),
       campos_extras: extras,
     }
 
@@ -231,7 +230,7 @@ export default function FormProcesso({ id }) {
     }))
     const linhasClasses = (processoId) => classes.map(c => ({
       processo_id: processoId, classe_ncl: Number(c.classe_ncl), tipo_especificacao: c.tipo_especificacao,
-      especificacao: c.especificacao.trim(), classe_principal: c.classe_principal,
+      especificacao: c.especificacao.trim(), classe_principal: true,
     }))
 
     function falha(error) {
@@ -280,13 +279,12 @@ export default function FormProcesso({ id }) {
   }
 
   const opcoesTitulares = catalogoTitulares.map(t => ({ id: t.id, titulo: t.nome_razao_social, sub: `${t.codigo_cliente}${t.cpf_cnpj ? ' · ' + mascaraCpfCnpj(t.cpf_cnpj) : ''}` }))
-  const opcoesProcessos = outrosProcessos.map(p => ({ id: p.id, titulo: p.marca || 'Sem marca', sub: p.numero_processo || 'Sem número' }))
+  const opcoesProcessos = outrosProcessos.map(p => ({ id: p.id, titulo: p.marcas?.nome || 'Sem marca', sub: p.numero_processo || 'Sem número' }))
+  const opcoesMarcas = marcas.map(m => ({ id: m.id, titulo: m.nome, sub: `${rotulo(FORMAS_APRESENTACAO, m.tipo)} · ${m.titulares?.nome_razao_social || ''}` }))
+  const marcaEscolhida = marcas.find(m => m.id === f.marca_id)
   const opcoesPerfis = perfis.map(p => ({ value: p.id, label: p.nome || p.email }))
   const escolhidos = titulares.map(t => catalogoTitulares.find(c => c.id === t.titular_id)).filter(Boolean)
   const algumNaoElegivel = escolhidos.some(t => !t.elegivel_desconto)
-  const classePrincipal = classes.find(c => c.classe_principal)
-  const nomePastaGerado = f.nome_curto && classePrincipal?.classe_ncl
-    ? nomePasta({ numero: f.numero_processo, nomeCurtoMarca: f.nome_curto, classePrincipal: classePrincipal.classe_ncl }) : ''
   const validacao = tentou ? validar(f, titulares, classes) : { e: {}, listaTitulares: [], listaClasses: [] }
   const erros = { ...validacao.e, ...errosServidor }
   const errosListas = { titulares: validacao.listaTitulares, classes: validacao.listaClasses }
@@ -303,8 +301,8 @@ export default function FormProcesso({ id }) {
   return (
     <FormPagina
       rotulo="Processos"
-      titulo={editando ? (f.marca || 'Processo') : 'Novo processo'}
-      descricao={editando ? 'Dados do pedido, titulares e classes.' : 'Cadastre o pedido, os titulares e as classes. Ele entra na primeira etapa do fluxo (Depósito).'}
+      titulo={editando ? (marcaEscolhida?.nome || 'Processo') : 'Novo processo'}
+      descricao={editando ? 'Dados do pedido, titulares e classe.' : 'Um processo é uma classe de uma marca. Escolha a marca, informe a classe e os titulares. Ele entra na primeira etapa do fluxo (Depósito).'}
       selo={f.numero_processo && <span style={{ fontFamily: fonte.mono, fontSize: '12px', background: cor.fundoSuave, border: `1px solid ${cor.borda}`, borderRadius: '99px', padding: '2px 10px', color: cor.textoSec }}>{f.numero_processo}</span>}
       voltarHref="/processos"
       voltarTexto="Voltar para processos"
@@ -330,19 +328,24 @@ export default function FormProcesso({ id }) {
         </Grade>
       </Secao>
 
-      <Secao titulo="Marca">
+      <Secao titulo="Marca" descricao="O nome, o tipo e o logotipo vêm do cadastro da marca.">
         <Grade>
+          <Autocomplete label="Marca" obrigatorio span={2} opcoes={opcoesMarcas} valor={f.marca_id} placeholder="Buscar marca…"
+            onSelect={escolherMarca} erro={erros.marca_id}
+            dica={<>Não achou? <Link href="/marcas/novo" style={{ color: cor.primarioLink }}>Cadastrar nova marca</Link>.</>} />
+          {marcaEscolhida && (
+            <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: '12px', padding: '12px', border: `1px solid ${cor.borda}`, borderRadius: '10px', background: cor.fundo }}>
+              <LogoMarca url={logos[marcaEscolhida.logotipo_path]} nome={marcaEscolhida.nome} tamanho={56} />
+              <div>
+                <div style={{ fontWeight: '600', color: cor.texto }}>{marcaEscolhida.nome}</div>
+                <div style={{ fontSize: '13px', color: cor.textoSec }}>{rotulo(FORMAS_APRESENTACAO, marcaEscolhida.tipo)} · {marcaEscolhida.titulares?.nome_razao_social} ({marcaEscolhida.titulares?.codigo_cliente})</div>
+              </div>
+            </div>
+          )}
           <Selecao label="Natureza" obrigatorio value={f.natureza} onChange={v => mudar('natureza', v)} opcoes={NATUREZAS} erro={erros.natureza} />
-          <Selecao label="Forma de apresentação" obrigatorio value={f.forma_apresentacao} onChange={v => mudar('forma_apresentacao', v)} opcoes={FORMAS_APRESENTACAO} erro={erros.forma_apresentacao} />
-          <Texto label="Elemento nominativo" obrigatorio value={f.marca} onChange={v => mudar('marca', v)} erro={erros.marca} dica="Como depositado no INPI." />
-          <Texto label="Nome curto" obrigatorio value={f.nome_curto} mono
-            onChange={v => { curtoManual.current = true; mudar('nome_curto', v.toUpperCase().replace(/[^A-Z0-9-]/g, '')) }}
-            erro={erros.nome_curto} dica="Sem acento e sem espaços. Usado no nome da pasta." />
-          <Texto label="Arquivo da marca (link)" obrigatorio={['figurativa', 'mista'].includes(f.forma_apresentacao)} span={2} tipo="url" placeholder="https://"
-            value={f.arquivo_marca_url} onChange={v => mudar('arquivo_marca_url', v)} erro={erros.arquivo_marca_url} dica="Para marca figurativa e mista." />
           <Texto label="Viabilidade: data" tipo="date" value={f.viabilidade_data} onChange={v => mudar('viabilidade_data', v)} />
           <Selecao label="Viabilidade: risco" value={f.viabilidade_risco} onChange={v => mudar('viabilidade_risco', v)} opcoes={RISCOS} />
-          <Texto label="Viabilidade: link do parecer" span={2} tipo="url" placeholder="https://" value={f.viabilidade_parecer_url}
+          <Texto label="Viabilidade: link do parecer" tipo="url" placeholder="https://" value={f.viabilidade_parecer_url}
             onChange={v => mudar('viabilidade_parecer_url', v)} erro={erros.viabilidade_parecer_url} />
         </Grade>
       </Secao>
@@ -377,24 +380,19 @@ export default function FormProcesso({ id }) {
         <button type="button" onClick={() => setTitulares(ts => [...ts, novoTitular(false)])} style={{ ...estilo.botaoSecundario, padding: '8px 14px' }}>+ Adicionar titular</button>
       </Secao>
 
-      <Secao titulo="Classes" descricao="Uma linha por classe do pedido. Uma só é a principal e entra no nome da pasta.">
-        {errosListas.classes.map((m, i) => <Aviso key={i} tipo="erro">{m}</Aviso>)}
+      <Secao titulo="Classe" descricao="Cada processo tem uma única classe. Para outra classe da mesma marca, cadastre outro processo.">
         {classes.map(c => (
-          <CartaoLinha key={c.chave} onRemover={classes.length > 1 ? () => removerClasse(c.chave) : null} textoRemover="Remover classe">
+          <CartaoLinha key={c.chave}>
             <Grade colunas={3}>
               <Texto label="Classe NCL" obrigatorio tipo="number" min="1" max="45" value={c.classe_ncl}
                 onChange={v => atualizarClasse(c.chave, { classe_ncl: v })} erro={erros[`c:${c.chave}:ncl`]} placeholder="1 a 45" />
               <Selecao label="Tipo de especificação" obrigatorio value={c.tipo_especificacao} onChange={v => atualizarClasse(c.chave, { tipo_especificacao: v })}
                 opcoes={TIPOS_ESPECIFICACAO} dica="Define o código do serviço da GRU." />
-              <Campo label="Classe principal">
-                <BotaoPrincipal ativo={c.classe_principal} onClick={() => definirClassePrincipal(c.chave)} texto="Definir como principal" textoAtivo="✓ Principal" />
-              </Campo>
               <Area label="Especificação" obrigatorio span={3} linhas={2} value={c.especificacao}
                 onChange={v => atualizarClasse(c.chave, { especificacao: v })} erro={erros[`c:${c.chave}:esp`]} />
             </Grade>
           </CartaoLinha>
         ))}
-        <button type="button" onClick={() => setClasses(cs => [...cs, novaClasse(false)])} style={{ ...estilo.botaoSecundario, padding: '8px 14px' }}>+ Adicionar classe</button>
       </Secao>
 
       <Secao titulo="Andamento" descricao="Os prazos calculados pela lei (oposição, recurso, concessão e vigência) entram na próxima etapa.">
@@ -408,9 +406,6 @@ export default function FormProcesso({ id }) {
         <Grade>
           <Texto label="Link da pasta no Drive" tipo="url" placeholder="https://" value={f.drive_url} onChange={v => mudar('drive_url', v)} erro={erros.drive_url} />
           <Texto label="ID no CRM" value={f.crm_id} onChange={v => mudar('crm_id', v)} />
-          <Campo label="Nome da pasta" span={2} dica="Gerado: PROC-{número ou PENDENTE}_{nome curto}_NCL{classe principal}.">
-            <div style={{ ...estilo.input, background: cor.fundoSuave, color: cor.textoSec, fontFamily: fonte.mono, fontSize: '13px', minHeight: '38px' }}>{nomePastaGerado || '—'}</div>
-          </Campo>
           <Chips label="Etiquetas" span={2} valores={f.etiquetas} onChange={v => mudar('etiquetas', v)} placeholder="Digite e pressione Enter" />
           <Area label="Observações" span={2} value={f.observacoes} onChange={v => mudar('observacoes', v)} />
         </Grade>

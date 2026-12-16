@@ -23,7 +23,7 @@ function Icone({ path }) {
 }
 
 function nomeProcesso(p) {
-  return p.marca || 'Sem marca'
+  return p.marcas?.nome || p.marca || 'Sem marca'
 }
 
 function listaNomes(nomes) {
@@ -65,7 +65,7 @@ export default function Dashboard() {
       }
 
       const [procRes, perfRes, etapasRes, movRes] = await Promise.all([
-        supabase.from('processos').select('*').order('created_at', { ascending: false }),
+        supabase.from('processos').select('*, marcas(nome)').order('created_at', { ascending: false }),
         supabase.from('perfis').select('*'),
         supabase.from('etapas_processo').select('*').order('ordem', { ascending: true }),
         supabase.from('movimentacoes').select('*').order('created_at', { ascending: false }).limit(5),
@@ -154,7 +154,7 @@ export default function Dashboard() {
     .sort((a, b) => prazoEm(a) - prazoEm(b))
     .slice(0, 5)
 
-  const marcaPorId = Object.fromEntries(processos.map(p => [p.id, p.marca]))
+  const marcaPorId = Object.fromEntries(processos.map(p => [p.id, p.marcas?.nome || p.marca]))
 
   return (
     <Layout
