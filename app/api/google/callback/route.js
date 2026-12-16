@@ -1,6 +1,6 @@
 import { supabaseAdmin, configGoogle, redirectUri } from '../../../../lib/servidor/admin'
 import { cifrar, verificarEstado } from '../../../../lib/servidor/cripto'
-import { trocarCodigo, obterConta, criarPasta } from '../../../../lib/servidor/google'
+import { trocarCodigo, obterConta, criarPasta, validarNomePasta } from '../../../../lib/servidor/google'
 
 export const runtime = 'nodejs'
 
@@ -15,7 +15,7 @@ const lerCookie = (request, nome) =>
   (request.headers.get('cookie') || '').split(';').map(c => c.trim().split('=')).find(([k]) => k === nome)?.[1]
 
 // Passo 2: o Google devolve o usuário para cá com um código. Trocamos o código por tokens,
-// criamos a pasta raiz "PIOS" e guardamos a conexão (token cifrado) no banco.
+// criamos a pasta raiz (nome escolhido ou "PIOS") e guardamos a conexão (token cifrado) no banco.
 export async function GET(request) {
   const params = new URL(request.url).searchParams
   if (params.get('error')) return voltar(request, { drive: 'erro', motivo: 'negado' })
@@ -32,13 +32,14 @@ export async function GET(request) {
     if (!escopo.includes('drive.file')) return voltar(request, { drive: 'erro', motivo: 'escopo' })
 
     const conta = await obterConta({ accessToken })
-    const pasta = await criarPasta({ accessToken, nome: 'PIOS' })
+    const nomePasta = validarNomePasta(estado.nomePasta).nome || 'PIOS'
+    const pasta = await criarPasta({ accessToken, nome: nomePasta })
 
     const admin = supabaseAdmin()
     await admin.from('integracoes_drive').delete().not('id', 'is', null) // por enquanto há uma só conexão
     const { error } = await admin.from('integracoes_drive').insert({
       conta_google: conta, refresh_token_cifrado: cifrar(refreshToken),
-      pasta_raiz_id: pasta.id, pasta_raiz_url: pasta.url, conectado_por: estado.usuarioId,
+      nome_pasta_raiz: nomePasta, pasta_raiz_id: pasta.id, pasta_raiz_url: pasta.url, conectado_por: estado.usuarioId,
     })
     if (error) throw new Error('Gravação da conexão: ' + error.message)
     return voltar(request, { drive: 'ok' })

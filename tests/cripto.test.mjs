@@ -25,7 +25,7 @@ test('valor adulterado é rejeitado', () => {
 
 test('estado válido é aceito e liga ao usuário', () => {
   const { estado, nonce } = criarEstado('usuario-1')
-  assert.deepEqual(verificarEstado(estado), { usuarioId: 'usuario-1', nonce })
+  assert.deepEqual(verificarEstado(estado), { usuarioId: 'usuario-1', nonce, nomePasta: '' })
 })
 
 test('estado com assinatura trocada, vazio ou expirado é rejeitado', () => {
@@ -44,4 +44,12 @@ test('chave ausente ou de tamanho errado falha com mensagem clara', () => {
   delete process.env.TOKEN_ENCRYPTION_KEY
   assert.throws(() => cifrar('x'), /não configurada/)
   process.env.TOKEN_ENCRYPTION_KEY = original
+})
+
+test('o nome da pasta vai dentro do state assinado e não pode ser alterado', () => {
+  const { estado } = criarEstado('u1', 600, 'Meu Drive')
+  assert.equal(verificarEstado(estado).nomePasta, 'Meu Drive')
+  const [corpo, ass] = estado.split('.')
+  const adulterado = Buffer.from(Buffer.from(corpo, 'base64url').toString().replace('Meu Drive', 'Outro')).toString('base64url') + '.' + ass
+  assert.equal(verificarEstado(adulterado), null)
 })

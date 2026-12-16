@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { urlAutorizacao, trocarCodigo, obterConta, criarPasta, revogar, ESCOPO_DRIVE } from '../lib/servidor/google.js'
+import { urlAutorizacao, trocarCodigo, obterConta, criarPasta, revogar, renomearPasta, validarNomePasta, ESCOPO_DRIVE } from '../lib/servidor/google.js'
 
 const resposta = (corpo, ok = true, status = 200) => ({ ok, status, json: async () => corpo })
 
@@ -54,4 +54,26 @@ test('criarPasta cria pasta (com ou sem pasta-pai) e devolve id e link', async (
 
 test('revogar não lança erro se a rede falhar', async () => {
   await revogar({ token: 't', fetchFn: async () => { throw new Error('sem rede') } })
+})
+
+test('validarNomePasta: vazio vira PIOS, limpa espaços e recusa barras e nomes longos', () => {
+  assert.deepEqual(validarNomePasta(''), { nome: 'PIOS' })
+  assert.deepEqual(validarNomePasta(undefined), { nome: 'PIOS' })
+  assert.deepEqual(validarNomePasta('   '), { nome: 'PIOS' })
+  assert.deepEqual(validarNomePasta('  Meu   Escritório  '), { nome: 'Meu Escritório' })
+  assert.ok(validarNomePasta('a/b').erro)
+  assert.ok(validarNomePasta('a\\b').erro)
+  assert.ok(validarNomePasta('x'.repeat(101)).erro)
+  assert.deepEqual(validarNomePasta('x'.repeat(100)), { nome: 'x'.repeat(100) })
+})
+
+test('renomearPasta faz PATCH no arquivo certo com o novo nome', async () => {
+  let chamada
+  const fetchFn = async (url, op) => { chamada = { url, op }; return resposta({ id: 'p1', webViewLink: 'https://drive/p1' }) }
+  const r = await renomearPasta({ accessToken: 'acc', pastaId: 'p1', nome: 'Novo', fetchFn })
+  assert.equal(r.id, 'p1')
+  assert.equal(chamada.op.method, 'PATCH')
+  assert.match(chamada.url, /\/files\/p1\?/)
+  assert.deepEqual(JSON.parse(chamada.op.body), { name: 'Novo' })
+  assert.equal(chamada.op.headers.Authorization, 'Bearer acc')
 })
