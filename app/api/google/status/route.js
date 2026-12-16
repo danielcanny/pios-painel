@@ -1,0 +1,17 @@
+import { supabaseAdmin, usuarioDaRequisicao } from '../../../../lib/servidor/admin'
+
+export const runtime = 'nodejs'
+
+// Informa se o Drive está conectado. Nunca devolve token.
+export async function GET(request) {
+  try {
+    const admin = supabaseAdmin()
+    if (!(await usuarioDaRequisicao(request, admin))) return Response.json({ erro: 'Sessão inválida.' }, { status: 401 })
+    const { data, error } = await admin.from('integracoes_drive').select('conta_google, pasta_raiz_url, created_at').limit(1).maybeSingle()
+    if (error) throw new Error(error.message)
+    return Response.json(data ? { conectado: true, conta: data.conta_google, pastaUrl: data.pasta_raiz_url, desde: data.created_at } : { conectado: false })
+  } catch (e) {
+    console.error('google/status:', e.message)
+    return Response.json({ erro: 'Não foi possível consultar a integração.' }, { status: 500 })
+  }
+}
