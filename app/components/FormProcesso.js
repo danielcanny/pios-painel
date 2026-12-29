@@ -17,7 +17,7 @@ import CamposPersonalizados from './CamposPersonalizados'
 import { Secao, Grade, Campo, Texto, Area, Selecao, SimNao, Chips, Aviso } from './Campos'
 
 const VAZIO = {
-  numero_processo: '', grupo_familia: '', processo_origem_id: null, responsavel_id: '',
+  numero_processo: '', responsavel_id: '',
   marca_id: null, natureza: '', forma_apresentacao: '',
   viabilidade_data: '', viabilidade_risco: '', viabilidade_parecer_url: '',
   status: 'Em andamento', prazo: '',
@@ -117,7 +117,6 @@ export default function FormProcesso({ id }) {
   const [catalogoTitulares, setCatalogoTitulares] = useState([])
   const [perfis, setPerfis] = useState([])
   const [etapas, setEtapas] = useState([])
-  const [outrosProcessos, setOutrosProcessos] = useState([])
   const [marcas, setMarcas] = useState([])
   const [drive, setDrive] = useState({ url: '', status: 'sem_pasta' })
   const [logos, setLogos] = useState({})
@@ -128,11 +127,10 @@ export default function FormProcesso({ id }) {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) { router.push('/login'); return }
 
-      const [tRes, pRes, eRes, procRes, regRes, vincRes, clRes, mcRes] = await Promise.all([
+      const [tRes, pRes, eRes, regRes, vincRes, clRes, mcRes] = await Promise.all([
         supabase.from('titulares').select('id, nome_razao_social, cpf_cnpj, codigo_cliente, elegivel_desconto').order('nome_razao_social'),
         supabase.from('perfis').select('id, nome, email'),
         supabase.from('etapas_processo').select('*').order('ordem'),
-        supabase.from('processos').select('id, numero_processo, marcas(nome)').order('created_at', { ascending: false }),
         editando ? supabase.from('processos').select('*').eq('id', id).maybeSingle() : Promise.resolve({ data: null }),
         editando ? supabase.from('processo_titulares').select('*').eq('processo_id', id) : Promise.resolve({ data: [] }),
         editando ? supabase.from('processo_classes').select('*').eq('processo_id', id).order('classe_ncl') : Promise.resolve({ data: [] }),
@@ -143,7 +141,6 @@ export default function FormProcesso({ id }) {
       setCatalogoTitulares(tRes.data || [])
       setPerfis(pRes.data || [])
       setEtapas(eRes.data || [])
-      setOutrosProcessos((procRes.data || []).filter(p => p.id !== id))
       setMarcas(mcRes.data || [])
       urlsDosLogotipos((mcRes.data || []).map(m => m.logotipo_path)).then(u => { if (ativo) setLogos(u) })
 
@@ -211,8 +208,6 @@ export default function FormProcesso({ id }) {
     const payload = {
       marca_id: f.marca_id,
       numero_processo: f.numero_processo || null,
-      grupo_familia: nuloSeVazio(f.grupo_familia),
-      processo_origem_id: f.processo_origem_id || null,
       responsavel_id: f.responsavel_id || null,
       natureza: f.natureza,
       forma_apresentacao: f.forma_apresentacao,
@@ -287,7 +282,6 @@ export default function FormProcesso({ id }) {
   }
 
   const opcoesTitulares = catalogoTitulares.map(t => ({ id: t.id, titulo: t.nome_razao_social, sub: `${t.codigo_cliente}${t.cpf_cnpj ? ' · ' + mascaraCpfCnpj(t.cpf_cnpj) : ''}` }))
-  const opcoesProcessos = outrosProcessos.map(p => ({ id: p.id, titulo: p.marcas?.nome || 'Sem marca', sub: p.numero_processo || 'Sem número' }))
   const opcoesMarcas = marcas.map(m => ({ id: m.id, titulo: m.nome, sub: m.titulares?.nome_razao_social || '' }))
   const marcaEscolhida = marcas.find(m => m.id === f.marca_id)
   const opcoesPerfis = perfis.map(p => ({ value: p.id, label: p.nome || p.email }))
@@ -329,9 +323,6 @@ export default function FormProcesso({ id }) {
           <Campo label="Situação do número">
             <div style={{ ...estilo.input, background: cor.fundoSuave, color: cor.textoSec }}>{f.numero_processo ? 'Depositado' : 'Pendente'}</div>
           </Campo>
-          <Texto label="Grupo / família" value={f.grupo_familia} onChange={v => mudar('grupo_familia', v)} dica="Reúne pedidos da mesma marca ou da mesma família de marcas." />
-          <Autocomplete label="Processo de origem" opcoes={opcoesProcessos} valor={f.processo_origem_id} limpavel
-            onSelect={v => mudar('processo_origem_id', v)} placeholder="Buscar processo…" dica="Reapresentação, divisão ou novo pedido." />
           <Selecao label="Responsável interno" value={f.responsavel_id} onChange={v => mudar('responsavel_id', v)} opcoes={opcoesPerfis} />
         </Grade>
       </Secao>
