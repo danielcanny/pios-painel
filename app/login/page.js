@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { cor, estilo } from '../../lib/tema'
 
 const campo = { ...estilo.input, padding: '10px 14px' }
@@ -97,6 +98,9 @@ export default function Login() {
             <button type="submit" disabled={carregando} style={{ ...botao, opacity: carregando ? 0.6 : 1 }}>
               {carregando ? 'Entrando...' : 'Entrar'}
             </button>
+            <p style={{ textAlign: 'center', fontSize: '13px', color: cor.textoSec, marginTop: '16px', marginBottom: 0 }}>
+              Ainda não tem conta? <Link href="/cadastro" style={{ color: cor.primarioLink }}>Criar conta</Link>
+            </p>
           </form>
         )}
 

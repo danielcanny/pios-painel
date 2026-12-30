@@ -1,4 +1,4 @@
-import { supabaseAdmin, usuarioDaRequisicao, configGoogle, redirectUri } from '../../../../lib/servidor/admin'
+import { supabaseAdmin, contextoDaRequisicao, configGoogle, redirectUri } from '../../../../lib/servidor/admin'
 import { criarEstado } from '../../../../lib/servidor/cripto'
 import { urlAutorizacao, validarNomePasta } from '../../../../lib/servidor/google'
 
@@ -7,8 +7,10 @@ export const runtime = 'nodejs'
 // Passo 1: o navegador pede o endereço de autorização do Google (já logado no PIOS).
 export async function POST(request) {
   try {
-    const usuario = await usuarioDaRequisicao(request, supabaseAdmin())
-    if (!usuario) return Response.json({ erro: 'Sessão inválida. Entre novamente.' }, { status: 401 })
+    const ctx = await contextoDaRequisicao(request, supabaseAdmin())
+    if (!ctx) return Response.json({ erro: 'Sessão inválida. Entre novamente.' }, { status: 401 })
+    if (ctx.papel !== 'admin') return Response.json({ erro: 'Só o administrador do escritório pode conectar o Drive.' }, { status: 403 })
+    const usuario = ctx.usuario
 
     const corpo = await request.json().catch(() => ({}))
     const validado = validarNomePasta(corpo.nomePasta)

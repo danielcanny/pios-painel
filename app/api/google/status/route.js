@@ -1,4 +1,4 @@
-import { supabaseAdmin, usuarioDaRequisicao } from '../../../../lib/servidor/admin'
+import { supabaseAdmin, contextoDaRequisicao } from '../../../../lib/servidor/admin'
 
 export const runtime = 'nodejs'
 
@@ -6,8 +6,9 @@ export const runtime = 'nodejs'
 export async function GET(request) {
   try {
     const admin = supabaseAdmin()
-    if (!(await usuarioDaRequisicao(request, admin))) return Response.json({ erro: 'Sessão inválida.' }, { status: 401 })
-    const { data, error } = await admin.from('integracoes_drive').select('conta_google, pasta_raiz_url, nome_pasta_raiz, created_at').limit(1).maybeSingle()
+    const ctx = await contextoDaRequisicao(request, admin)
+    if (!ctx) return Response.json({ erro: 'Sessão inválida.' }, { status: 401 })
+    const { data, error } = await admin.from('integracoes_drive').select('conta_google, pasta_raiz_url, nome_pasta_raiz, created_at').eq('empresa_id', ctx.empresaId).maybeSingle()
     if (error) throw new Error(error.message)
     return Response.json(data ? { conectado: true, conta: data.conta_google, pastaUrl: data.pasta_raiz_url, nomePasta: data.nome_pasta_raiz, desde: data.created_at } : { conectado: false })
   } catch (e) {

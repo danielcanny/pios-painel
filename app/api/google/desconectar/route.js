@@ -1,4 +1,4 @@
-import { supabaseAdmin, usuarioDaRequisicao } from '../../../../lib/servidor/admin'
+import { supabaseAdmin, contextoDaRequisicao } from '../../../../lib/servidor/admin'
 import { decifrar } from '../../../../lib/servidor/cripto'
 import { revogar } from '../../../../lib/servidor/google'
 
@@ -8,8 +8,10 @@ export const runtime = 'nodejs'
 export async function POST(request) {
   try {
     const admin = supabaseAdmin()
-    if (!(await usuarioDaRequisicao(request, admin))) return Response.json({ erro: 'Sessão inválida.' }, { status: 401 })
-    const { data } = await admin.from('integracoes_drive').select('id, refresh_token_cifrado').limit(1).maybeSingle()
+    const ctx = await contextoDaRequisicao(request, admin)
+    if (!ctx) return Response.json({ erro: 'Sessão inválida.' }, { status: 401 })
+    if (ctx.papel !== 'admin') return Response.json({ erro: 'Só o administrador do escritório pode desconectar o Drive.' }, { status: 403 })
+    const { data } = await admin.from('integracoes_drive').select('id, refresh_token_cifrado').eq('empresa_id', ctx.empresaId).maybeSingle()
     if (data) {
       try { await revogar({ token: decifrar(data.refresh_token_cifrado) }) } catch { /* segue e remove a conexão */ }
       const { error } = await admin.from('integracoes_drive').delete().eq('id', data.id)

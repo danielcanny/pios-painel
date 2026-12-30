@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import Layout from '../components/Layout'
+import Equipe from '../components/Equipe'
+import { chamar } from '../../lib/api'
 import PageHeader, { Conteudo } from '../components/PageHeader'
 import { Secao, Aviso, Texto } from '../components/Campos'
 import { cor, estilo } from '../../lib/tema'
@@ -14,16 +16,6 @@ const MOTIVOS = {
   semtoken: 'O Google não devolveu a autorização permanente. Remova o PIOS em myaccount.google.com/permissions e tente de novo.',
   escopo: 'O acesso ao Drive não foi concedido. Na janela do Google, mantenha marcada a permissão de arquivos do Drive.',
   falha: 'Não foi possível concluir a conexão. Tente de novo.',
-}
-
-async function chamar(caminho, metodo = 'GET', corpo) {
-  const { data: { session } } = await supabase.auth.getSession()
-  const headers = { Authorization: `Bearer ${session?.access_token || ''}` }
-  if (corpo !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(caminho, { method: metodo, headers, body: corpo !== undefined ? JSON.stringify(corpo) : undefined })
-  const resposta = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(resposta.erro || 'Erro inesperado.')
-  return resposta
 }
 
 export default function Configuracoes() {
@@ -138,6 +130,7 @@ export default function Configuracoes() {
             </div>
           )}
         </Secao>
+        <Equipe />
       </Conteudo>
     </Layout>
   )

@@ -1,4 +1,4 @@
-import { supabaseAdmin, usuarioDaRequisicao, configGoogle } from '../../../../lib/servidor/admin'
+import { supabaseAdmin, contextoDaRequisicao, configGoogle } from '../../../../lib/servidor/admin'
 import { decifrar } from '../../../../lib/servidor/cripto'
 import { renovarAcesso, renomearPasta, validarNomePasta } from '../../../../lib/servidor/google'
 
@@ -9,13 +9,15 @@ export const runtime = 'nodejs'
 export async function POST(request) {
   try {
     const admin = supabaseAdmin()
-    if (!(await usuarioDaRequisicao(request, admin))) return Response.json({ erro: 'Sessão inválida.' }, { status: 401 })
+    const ctx = await contextoDaRequisicao(request, admin)
+    if (!ctx) return Response.json({ erro: 'Sessão inválida.' }, { status: 401 })
+    if (ctx.papel !== 'admin') return Response.json({ erro: 'Só o administrador do escritório pode renomear a pasta.' }, { status: 403 })
 
     const corpo = await request.json().catch(() => ({}))
     const validado = validarNomePasta(corpo.nome)
     if (validado.erro) return Response.json({ erro: validado.erro }, { status: 400 })
 
-    const { data } = await admin.from('integracoes_drive').select('id, refresh_token_cifrado, pasta_raiz_id').limit(1).maybeSingle()
+    const { data } = await admin.from('integracoes_drive').select('id, refresh_token_cifrado, pasta_raiz_id').eq('empresa_id', ctx.empresaId).maybeSingle()
     if (!data) return Response.json({ erro: 'O Google Drive não está conectado.' }, { status: 409 })
 
     const { clientId, clientSecret } = configGoogle()

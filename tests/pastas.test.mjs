@@ -24,13 +24,22 @@ test('nomes das pastas seguem a regra combinada', () => {
 
 // Banco falso em memória: só o que a sincronização usa.
 function bancoFalso(tabelas) {
+  const filtrar = (linhas, filtros) => linhas.filter(l => filtros.every(([c, v]) => l[c] === v))
   return {
     tabelas,
     from(nome) {
       const linhas = tabelas[nome]
       return {
-        select() { return { eq: (_c, v) => ({ maybeSingle: async () => ({ data: linhas.find(l => l.id === v) || null, error: null }) }) } },
-        update: (patch) => ({ eq: async (_c, v) => { Object.assign(linhas.find(l => l.id === v) || {}, patch); return { error: null } } }),
+        select() {
+          const filtros = []
+          const q = { eq: (c, v) => { filtros.push([c, v]); return q }, maybeSingle: async () => ({ data: filtrar(linhas, filtros)[0] || null, error: null }) }
+          return q
+        },
+        update: (patch) => {
+          const filtros = []
+          const q = { eq: (c, v) => { filtros.push([c, v]); return q }, then: (res) => { filtrar(linhas, filtros).forEach(l => Object.assign(l, patch)); res({ error: null }) } }
+          return q
+        },
       }
     },
   }
@@ -49,11 +58,11 @@ function driveFalso({ falhar = false } = {}) {
 }
 
 const dados = () => ({
-  titulares: [{ id: 't1', codigo_cliente: 'CLI-0001', nome_razao_social: 'Titular Exemplo', drive_pasta_id: null, drive_url: null, drive_pasta_status: 'sem_pasta' }],
-  marcas: [{ id: 'm1', nome: 'Marca Boa', titular_id: 't1', drive_pasta_id: null, drive_url: null, drive_pasta_status: 'sem_pasta' }],
-  processos: [{ id: 'p1', marca_id: 'm1', numero_processo: null, drive_pasta_id: null, drive_url: null, drive_pasta_status: 'sem_pasta', processo_classes: [{ classe_ncl: 25 }] }],
+  titulares: [{ id: 't1', empresa_id: 'e1', codigo_cliente: 'CLI-0001', nome_razao_social: 'Titular Exemplo', drive_pasta_id: null, drive_url: null, drive_pasta_status: 'sem_pasta' }],
+  marcas: [{ id: 'm1', empresa_id: 'e1', nome: 'Marca Boa', titular_id: 't1', drive_pasta_id: null, drive_url: null, drive_pasta_status: 'sem_pasta' }],
+  processos: [{ id: 'p1', empresa_id: 'e1', marca_id: 'm1', numero_processo: null, drive_pasta_id: null, drive_url: null, drive_pasta_status: 'sem_pasta', processo_classes: [{ classe_ncl: 25 }] }],
 })
-const acesso = { accessToken: 'acc', raizId: 'raiz' }
+const acesso = { accessToken: 'acc', raizId: 'raiz', empresaId: 'e1' }
 
 test('processo novo cria titular → marca (+ Documentos gerais) → processo, na ordem e com os nomes certos', async () => {
   const admin = bancoFalso(dados()); const { fetchFn, chamadas } = driveFalso()
@@ -109,4 +118,14 @@ test('processo sem marca fica pendente com mensagem clara', async () => {
   const r = await sincronizarPasta({ admin, acesso, tipo: 'processo', id: 'p1', fetchFn: driveFalso().fetchFn })
   assert.equal(r.status, 'pendente')
   assert.match(r.erro, /marca/)
+})
+
+test('registro de OUTRA empresa não é encontrado nem alterado e nada é criado no Drive', async () => {
+  const admin = bancoFalso(dados())
+  const { fetchFn, chamadas } = driveFalso()
+  const r = await sincronizarPasta({ admin, acesso: { ...acesso, empresaId: 'e2' }, tipo: 'processo', id: 'p1', fetchFn })
+  assert.equal(r.status, 'pendente')
+  assert.equal(chamadas.length, 0)
+  assert.equal(admin.tabelas.processos[0].drive_pasta_id, null)
+  assert.equal(admin.tabelas.processos[0].drive_pasta_status, 'sem_pasta')
 })

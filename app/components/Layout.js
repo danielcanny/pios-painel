@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
 import { cor, fonte } from '../../lib/tema'
+import { carregarEmpresa, limparCacheEmpresa } from '../../lib/empresa'
 
 const itens = [
   { section: 'Operação', label: 'Painel', href: '/dashboard', svg: 'M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z' },
@@ -32,6 +33,7 @@ export default function Layout({ children, titulo, botaoAcao }) {
   const [busca, setBusca] = useState(false)
   const [termo, setTermo] = useState('')
   const [usuario, setUsuario] = useState(null)
+  const [empresa, setEmpresa] = useState(null)
   const [totalProcessos, setTotalProcessos] = useState(null)
   const [resultados, setResultados] = useState([])
   const router = useRouter()
@@ -41,6 +43,7 @@ export default function Layout({ children, titulo, botaoAcao }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) setUsuario(session.user)
     })
+    carregarEmpresa().then(setEmpresa)
     supabase.from('processos').select('*', { count: 'exact', head: true }).then(({ count }) => {
       if (count !== null) setTotalProcessos(count)
     })
@@ -79,6 +82,7 @@ export default function Layout({ children, titulo, botaoAcao }) {
 
   async function sair() {
     await supabase.auth.signOut()
+    limparCacheEmpresa()
     router.push('/login')
   }
 
@@ -104,7 +108,7 @@ export default function Layout({ children, titulo, botaoAcao }) {
             </div>
             <div>
               <p style={{ fontSize: '14px', fontWeight: '600', color: cor.menuTextoAtivo, margin: 0 }}>PIOS</p>
-              <p style={{ fontSize: '11px', color: cor.menuTexto, margin: 0 }}>Gestão de marcas</p>
+              <p style={{ fontSize: '11px', color: cor.menuTexto, margin: 0 }}>{empresa?.nome || 'Gestão de marcas'}</p>
             </div>
           </div>
         </div>

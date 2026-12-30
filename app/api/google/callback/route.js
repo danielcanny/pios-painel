@@ -36,8 +36,12 @@ export async function GET(request) {
     const pasta = await criarPasta({ accessToken, nome: nomePasta })
 
     const admin = supabaseAdmin()
-    await admin.from('integracoes_drive').delete().not('id', 'is', null) // por enquanto há uma só conexão
+    // a empresa vem do usuário que iniciou a conexão (o state é assinado), nunca da URL
+    const { data: membro } = await admin.from('membros').select('empresa_id, papel').eq('usuario_id', estado.usuarioId).maybeSingle()
+    if (!membro || membro.papel !== 'admin') return voltar(request, { drive: 'erro', motivo: 'estado' })
+    await admin.from('integracoes_drive').delete().eq('empresa_id', membro.empresa_id) // uma conexão por empresa
     const { error } = await admin.from('integracoes_drive').insert({
+      empresa_id: membro.empresa_id,
       conta_google: conta, refresh_token_cifrado: cifrar(refreshToken),
       nome_pasta_raiz: nomePasta, pasta_raiz_id: pasta.id, pasta_raiz_url: pasta.url, conectado_por: estado.usuarioId,
     })
