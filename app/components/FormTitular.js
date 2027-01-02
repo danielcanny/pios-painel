@@ -243,20 +243,20 @@ export default function FormTitular({ id }) {
 
   if (naoEncontrado) {
     return (
-      <FormPagina rotulo="Titulares" titulo="Titular não encontrado" voltarHref="/titulares" voltarTexto="Voltar para titulares" onCancelar={() => router.push('/titulares')} onSalvar={() => {}}>
-        <Aviso tipo="alerta">Este titular não existe ou foi excluído.</Aviso>
+      <FormPagina rotulo="Clientes" titulo="Cliente não encontrado" voltarHref="/titulares" voltarTexto="Voltar para clientes" onCancelar={() => router.push('/titulares')} onSalvar={() => {}}>
+        <Aviso tipo="alerta">Este cliente não existe ou foi excluído.</Aviso>
       </FormPagina>
     )
   }
 
   return (
     <FormPagina
-      rotulo="Titulares"
-      titulo={editando ? (f.nome_razao_social || 'Titular') : 'Novo titular'}
+      rotulo="Clientes"
+      titulo={editando ? (f.nome_razao_social || 'Cliente') : 'Novo cliente'}
       descricao={editando ? 'Cadastro único, reutilizado em todos os processos deste titular.' : 'Cadastro único por CPF/CNPJ, reutilizado em todos os processos do titular.'}
       selo={codigo && <span style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px', background: cor.fundoSuave, border: `1px solid ${cor.borda}`, borderRadius: '99px', padding: '2px 10px', color: cor.textoSec }}>{codigo}</span>}
       voltarHref="/titulares"
-      voltarTexto="Voltar para titulares"
+      voltarTexto="Voltar para clientes"
       onCancelar={() => router.push('/titulares')}
       onSalvar={salvar}
       salvando={salvando}

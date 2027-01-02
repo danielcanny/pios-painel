@@ -25,7 +25,7 @@ export default function Titulares() {
       if (!session) { router.push('/login'); return }
       const { data, error } = await supabase.from('titulares').select('*').order('created_at', { ascending: false })
       if (!ativo) return
-      if (error) setErro('Não foi possível carregar os titulares: ' + error.message)
+      if (error) setErro('Não foi possível carregar os clientes: ' + error.message)
       setTitulares(data || [])
       setCarregando(false)
     }
@@ -38,7 +38,7 @@ export default function Titulares() {
     const { error } = await supabase.from('titulares').delete().eq('id', t.id)
     if (error) {
       alert(error.code === '23503'
-        ? 'Este titular está vinculado a processos ou contratos e não pode ser excluído. Para tirá-lo de uso, marque a situação como Inativo.'
+        ? 'Este cliente está vinculado a processos ou contratos e não pode ser excluído. Para tirá-lo de uso, marque a situação como Inativo.'
         : 'Não foi possível excluir: ' + error.message)
       return
     }
@@ -54,9 +54,9 @@ export default function Titulares() {
   })
 
   return (
-    <Layout titulo="Titulares" botaoAcao={{ label: 'Novo titular', onClick: () => router.push('/titulares/novo') }}>
-      <PageHeader titulo="Titulares" descricao="Cadastro único por CPF/CNPJ, reutilizado em todos os processos do titular.">
-        <button onClick={() => router.push('/titulares/novo')} style={{ ...estilo.botaoPrimario, padding: '8px 14px' }}>+ Novo titular</button>
+    <Layout titulo="Clientes" botaoAcao={{ label: 'Novo cliente', onClick: () => router.push('/titulares/novo') }}>
+      <PageHeader titulo="Clientes" descricao="Cadastro único por CPF/CNPJ, reutilizado em todas as marcas e processos do cliente.">
+        <button onClick={() => router.push('/titulares/novo')} style={{ ...estilo.botaoPrimario, padding: '8px 14px' }}>+ Novo cliente</button>
       </PageHeader>
 
       <Conteudo>
@@ -73,9 +73,9 @@ export default function Titulares() {
             <p style={{ padding: '24px', color: cor.textoSec, fontSize: '14px', margin: 0 }}>Carregando...</p>
           ) : filtrados.length === 0 ? (
             <div style={{ padding: '48px', textAlign: 'center' }}>
-              <p style={{ color: cor.textoSec, fontSize: '14px', margin: 0 }}>Nenhum titular encontrado.</p>
+              <p style={{ color: cor.textoSec, fontSize: '14px', margin: 0 }}>Nenhum cliente encontrado.</p>
               <button onClick={() => router.push('/titulares/novo')} style={{ marginTop: '12px', color: cor.primarioLink, background: 'none', border: 'none', fontSize: '14px', cursor: 'pointer', fontWeight: '500', fontFamily: 'inherit' }}>
-                + Cadastrar primeiro titular
+                + Cadastrar primeiro cliente
               </button>
             </div>
           ) : (
@@ -84,7 +84,7 @@ export default function Titulares() {
                 <thead>
                   <tr style={{ background: cor.fundo, borderBottom: `1px solid ${cor.borda}` }}>
                     <th style={estilo.th}>Código</th>
-                    <th style={estilo.th}>Titular</th>
+                    <th style={estilo.th}>Cliente</th>
                     <th style={estilo.th}>CPF / CNPJ</th>
                     <th style={estilo.th}>Enquadramento</th>
                     <th style={estilo.th}>E-mail</th>
@@ -124,7 +124,7 @@ export default function Titulares() {
 
           {!carregando && filtrados.length > 0 && (
             <div style={{ padding: '12px 16px', borderTop: `1px solid ${cor.borda}`, fontSize: '13px', color: cor.textoSec }}>
-              Exibindo <strong style={{ color: cor.texto }}>{filtrados.length}</strong> de {titulares.length} titulares
+              Exibindo <strong style={{ color: cor.texto }}>{filtrados.length}</strong> de {titulares.length} clientes
             </div>
           )}
         </div>
